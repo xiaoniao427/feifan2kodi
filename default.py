@@ -13,6 +13,7 @@ import xbmcplugin
 API = "https://www.ffzy.tv/api.php/provide/vod/"
 ADDON = xbmcaddon.Addon()
 HANDLE = int(sys.argv[1])
+BASE = "plugin://%s/" % ADDON.getAddonInfo("id")
 HEADERS = {"User-Agent": "Mozilla/5.0", "Accept-Encoding": "identity"}
 
 
@@ -28,6 +29,9 @@ def add(name, url, thumb="", folder=True):
     item = xbmcgui.ListItem(label=name)
     if thumb:
         item.setArt({"thumb": thumb})
+    # Kodi needs absolute plugin:// paths; a bare "?action=.." fails to resolve
+    if url.startswith("?"):
+        url = BASE + url
     xbmcplugin.addDirectoryItem(HANDLE, url, item, folder)
 
 
@@ -133,7 +137,7 @@ def play_url(name, url, pic):
 
 
 if __name__ == "__main__":
-    args = dict(urllib.parse.parse_qsl(sys.argv[2][1:]))
+    args = dict(urllib.parse.parse_qsl(sys.argv[2].lstrip("?")))
     action = args.get("action")
     if action == "sub":
         subcats(args.get("pid", "0"))
