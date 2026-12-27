@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<addon id="plugin.video.feifan" name="非凡资源" version="1.0.0" provider-name="local">
+  <requires>
+    <import addon="xbmc.python" version="3.0.0"/>
+  </requires>
+  <extension point="xbmc.python.pluginsource" library="default.py">
+    <provides>video</provides>
+  </extension>
+  <extension point="xbmc.addon.metadata">
+    <summary lang="zh">非凡资源影视聚合</summary>
+    <description lang="zh">基于非凡资源开放接口的电影、剧集、综艺、动漫分类浏览与搜索。项目地址：https://github.com/xiaoniao427/feifan2kodi</description>
+    <forum lang="zh">https://github.com/xiaoniao427/feifan2kodi/issues</forum>
+    <source lang="zh">https://github.com/xiaoniao427/feifan2kodi</source>
+    <platform>all</platform>
+  </extension>
+</addon>

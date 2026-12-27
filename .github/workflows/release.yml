@@ -1,0 +1,41 @@
+name: Build (Release)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sync version from tag
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          sed -i -E "s/(<addon [^>]*version=\")[^\"]*(\")/\1${VER}\2/" addon.xml
+          grep -o 'version="[^"]*"' addon.xml
+
+      - name: Package addon
+        run: |
+          mkdir -p dist/plugin.video.feifan
+          cp addon.xml default.py dist/plugin.video.feifan/
+          cd dist && zip -r ../plugin.video.feifan.zip plugin.video.feifan
+          cd .. && unzip -l plugin.video.feifan.zip
+
+      - name: Create/update Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: plugin.video.feifan.zip
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

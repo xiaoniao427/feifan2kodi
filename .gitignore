@@ -1,0 +1,5 @@
+*.zip
+selftest.py
+__pycache__/
+*.pyc
+.DS_Store

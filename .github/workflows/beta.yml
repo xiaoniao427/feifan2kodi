@@ -1,0 +1,33 @@
+name: Build (Beta)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set beta version
+        run: |
+          sed -i -E 's/(<addon [^>]*version=")[^"]*(")/\10.0.'"${{ github.run_number }}"'\2/' addon.xml
+          grep -o 'version="[^"]*"' addon.xml
+
+      - name: Package addon
+        run: |
+          mkdir -p dist/plugin.video.feifan
+          cp addon.xml default.py dist/plugin.video.feifan/
+          cd dist && zip -r ../plugin.video.feifan-beta.zip plugin.video.feifan
+          cd .. && unzip -l plugin.video.feifan-beta.zip
+
+      - name: Upload beta artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin.video.feifan-beta
+          path: plugin.video.feifan-beta.zip
+          retention-days: 30
