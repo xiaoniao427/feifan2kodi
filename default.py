@@ -123,11 +123,18 @@ def play(ids):
         return play_url(eps[0][0], eps[0][1], pic)
     for name, url in eps:
         q = urllib.parse.urlencode({"action": "ep", "u": url, "n": name, "p": pic})
-        add(name, "?" + q, pic, folder=False)
+        # folder=True is required: with folder=False Kodi calls us with handle=-1
+        # (PlayMedia path) and setResolvedUrl becomes a no-op -> nothing plays
+        add(name, "?" + q, pic)
     xbmcplugin.endOfDirectory(HANDLE)
 
 
 def play_url(name, url, pic):
+    if HANDLE < 0:
+        # Kodi invoked us via PlayMedia; we cannot resolve a directory this way.
+        # ponytail: caller must use folder=True so a real handle is handed over.
+        xbmc.log("feifan: play_url with handle=%s, cannot resolve" % HANDLE, xbmc.LOGERROR)
+        return
     m3u8 = resolve_share(url)
     if not m3u8:
         return xbmcplugin.endOfDirectory(HANDLE)
