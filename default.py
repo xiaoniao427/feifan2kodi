@@ -79,6 +79,18 @@ def search():
     xbmcplugin.endOfDirectory(HANDLE)
 
 
+def direct_line(vod):
+    """Pick the line whose links are already .m3u8 (the ffm3u8 source).
+    ponytail: prefers direct links so Kodi plays them natively — no
+    setResolvedUrl, no share-page scraping, no folder/dir ambiguity."""
+    lines = (vod.get("vod_play_url") or "").split("$$$")
+    for line in lines:
+        eps = [tuple(p.split("$", 1)) for p in line.split("#") if "$" in p]
+        if eps and all(u.startswith("http") and ".m3u8" in u for _, u in eps):
+            return eps
+    return []
+
+
 def episodes_of(vod):
     # vod_play_url: "ep$link#ep$link$$$<second line>"
     for line in (vod.get("vod_play_url") or "").split("$$$"):
@@ -115,18 +127,40 @@ def play(ids):
     if not items:
         return xbmcplugin.endOfDirectory(HANDLE)
     vod = items[0]
+    pic = vod.get("vod_pic", "")
+    direct = direct_line(vod)
+    if direct:
+        # links are real .m3u8 — hand them straight to Kodi, no resolve step.
+        # ponytail: the dir-vs-file confusion only exists because we used to
+        # resolve share pages; with direct links Kodi plays the item itself.
+        if len(direct) == 1:
+            return resolve_item(direct[0][0], direct[0][1], pic)
+        for name, url in direct:
+            item = xbmcgui.ListItem(label=name, path=url)
+            item.setArt({"thumb": pic})
+            xbmcplugin.addDirectoryItem(HANDLE, url, item, False)
+        return xbmcplugin.endOfDirectory(HANDLE)
+    # fallback: share-page links, must be scraped before playback
     eps = episodes_of(vod)
     if not eps:
         return xbmcplugin.endOfDirectory(HANDLE)
-    pic = vod.get("vod_pic", "")
     if len(eps) == 1:
         return play_url(eps[0][0], eps[0][1], pic)
     for name, url in eps:
         q = urllib.parse.urlencode({"action": "ep", "u": url, "n": name, "p": pic})
-        # folder=True is required: with folder=False Kodi calls us with handle=-1
-        # (PlayMedia path) and setResolvedUrl becomes a no-op -> nothing plays
         add(name, "?" + q, pic)
     xbmcplugin.endOfDirectory(HANDLE)
+
+
+def resolve_item(name, url, pic):
+    """Play a single link via setResolvedUrl (needs a real directory handle)."""
+    if HANDLE < 0:
+        # ponytail: Kodi called us through PlayMedia; nothing we can resolve.
+        xbmc.log("feifan: play with handle=%s, cannot resolve" % HANDLE, xbmc.LOGERROR)
+        return
+    item = xbmcgui.ListItem(label=name, path=url)
+    item.setArt({"thumb": pic})
+    xbmcplugin.setResolvedUrl(HANDLE, True, item)
 
 
 def play_url(name, url, pic):
@@ -155,7 +189,11 @@ if __name__ == "__main__":
     elif action == "play":
         play(args.get("ids", ""))
     elif action == "ep":
-        play_url(args.get("n", ""), args.get("u", ""), args.get("p", ""))
+        # direct link -> Kodi plays it; share page -> scrape first
+        if ".m3u8" in args.get("u", ""):
+            resolve_item(args.get("n", ""), args["u"], args.get("p", ""))
+        else:
+            play_url(args.get("n", ""), args.get("u", ""), args.get("p", ""))
     else:
         root()
         xbmcplugin.endOfDirectory(HANDLE)
