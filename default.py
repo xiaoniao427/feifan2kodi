@@ -32,9 +32,24 @@ def add(name, url, thumb="", folder=True):
 
 
 def root():
-    for c in api(ac="list").get("class", []):
-        add(c["type_name"], "?action=list&tid=%s" % c["type_id"])
+    classes = api(ac="list").get("class", [])
+    parents = [c for c in classes if not c.get("type_pid")]
+    pids = {c["type_id"] for c in parents}
+    if pids:
+        for c in parents:
+            add(c["type_name"], "?action=sub&pid=%s" % c["type_id"])
+    else:
+        # ponytail: flat list — every class carries its own tid
+        for c in classes:
+            add(c["type_name"], "?action=list&tid=%s" % c["type_id"])
     add("搜索", "?action=search")
+
+
+def subcats(pid):
+    for c in api(ac="list").get("class", []):
+        if c.get("type_pid") == int(pid):
+            add(c["type_name"], "?action=list&tid=%s" % c["type_id"])
+    xbmcplugin.endOfDirectory(HANDLE)
 
 
 def listing(tid, page):
@@ -120,7 +135,9 @@ def play_url(name, url, pic):
 if __name__ == "__main__":
     args = dict(urllib.parse.parse_qsl(sys.argv[2][1:]))
     action = args.get("action")
-    if action == "list":
+    if action == "sub":
+        subcats(args.get("pid", "0"))
+    elif action == "list":
         listing(args.get("tid", "1"), args.get("page", "1"))
     elif action == "search":
         search()
