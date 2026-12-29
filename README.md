@@ -62,4 +62,4 @@ zip -r ../plugin.video.feifan.zip addon.xml default.py service.py resources/sett
 
 ## License
 
-MIT
+GNU Affero General Public License v3.0
