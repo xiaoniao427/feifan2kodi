@@ -2,11 +2,9 @@ import os
 import re
 import sys
 import json
-import time
 import urllib.request
 import urllib.parse
 import xml.etree.ElementTree as ET
-from urllib.parse import urlparse
 
 import xbmc
 import xbmcaddon
@@ -22,10 +20,7 @@ BASE = "plugin://%s/" % ADDON.getAddonInfo("id")
 HEADERS = {"User-Agent": "Mozilla/5.0", "Accept-Encoding": "identity"}
 PROFILE = xbmcvfs.translatePath(ADDON.getAddonInfo("profile"))
 PROGRESS_FILE = os.path.join(PROFILE, "progress.json")
-try:
-    os.makedirs(PROFILE, exist_ok=True)  # ponytail: /storage may not exist on first run
-except Exception:
-    pass
+os.makedirs(PROFILE, exist_ok=True)
 
 # parent categories, verified live against ac=list (电影片=1, 连续剧=2)
 LIB_NODES = [("电影", 1), ("电视剧", 2)]
@@ -35,25 +30,19 @@ MIN_RESUME = 60       # under a minute in, there is nothing worth resuming
 
 
 def load_progress():
-    """url -> [position, total], one flat JSON file.
-
-    ponytail: plain JSON + atomic replace beats sqlite at this scale. Ceiling:
-    every vod shares one file, fine for a personal addon (hundreds of entries)."""
+    """Load progress as url -> [position, total]."""
     try:
         with open(PROGRESS_FILE, encoding="utf-8") as f:
             return json.load(f)
-    except Exception:
+    except FileNotFoundError:
         return {}
 
 
 def save_progress(prog):
     tmp = PROGRESS_FILE + ".tmp"
-    try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(prog, f)
-        os.replace(tmp, PROGRESS_FILE)
-    except Exception as e:
-        xbmc.log("feifan: save_progress failed: %s" % e, xbmc.LOGERROR)
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(prog, f)
+    os.replace(tmp, PROGRESS_FILE)
 
 
 def tracking():
@@ -75,7 +64,7 @@ def watched(ent):
 
 def is_ours(url):
     """Only feifan's direct m3u8 links are worth remembering."""
-    return url.startswith("http") and ".m3u8" in url
+    return is_direct_url(url)
 
 
 def progress_label(title, ent):
@@ -113,12 +102,10 @@ def add(name, url, thumb="", folder=True, resume=0, total=0):
 def root():
     classes = api(ac="list").get("class", [])
     parents = [c for c in classes if not c.get("type_pid")]
-    pids = {c["type_id"] for c in parents}
-    if pids:
+    if parents:
         for c in parents:
             add(c["type_name"], "?action=sub&pid=%s" % c["type_id"])
     else:
-        # ponytail: flat list — every class carries its own tid
         for c in classes:
             add(c["type_name"], "?action=list&tid=%s" % c["type_id"])
     add("搜索", "?action=search")
@@ -155,34 +142,40 @@ def search():
 
 
 def direct_line(vod):
-    """Pick the line whose links are already .m3u8 (the ffm3u8 source).
-    ponytail: prefers direct links so Kodi plays them natively — no
-    setResolvedUrl, no share-page scraping, no folder/dir ambiguity."""
-    lines = (vod.get("vod_play_url") or "").split("$$$")
-    for line in lines:
-        eps = [tuple(p.split("$", 1)) for p in line.split("#") if "$" in p]
-        if eps and all(u.startswith("http") and ".m3u8" in u for _, u in eps):
-            return eps
+    """Return the first line containing only direct m3u8 links."""
+    for episodes in play_lines(vod):
+        if all(is_direct_url(url) for _, url in episodes):
+            return episodes
     return []
 
 
-def episodes_of(vod):
-    # vod_play_url: "ep$link#ep$link$$$<second line>"
+def play_lines(vod):
+    """Parse vod_play_url, whose lines and episodes use $$$, #, and $."""
     for line in (vod.get("vod_play_url") or "").split("$$$"):
         eps = []
         for part in line.split("#"):
             if "$" not in part:
                 continue
             name, url = part.split("$", 1)
-            if url:
-                eps.append((name, url))
+            eps.append((name, url))
         if eps:
-            return eps
+            yield eps
+
+
+def episodes_of(vod):
+    for line in play_lines(vod):
+        episodes = [(name, url) for name, url in line if url]
+        if episodes:
+            return episodes
     return []
 
 
+def is_direct_url(url):
+    return url.startswith("http") and ".m3u8" in url
+
+
 def resolve_share(share_url):
-    """share page -> m3u8 direct link. ponytail: single regex, no hls.js."""
+    """Resolve a share page to its m3u8 URL."""
     if ".m3u8" in share_url:
         return share_url
     req = urllib.request.Request(share_url, headers=HEADERS)
@@ -194,23 +187,17 @@ def resolve_share(share_url):
     path = m.group(1)
     if path.startswith("http"):
         return path
-    return "https://" + urlparse(share_url).netloc + path
+    return "https://" + urllib.parse.urlparse(share_url).netloc + path
 
 
 def emit(eps, pic):
-    """Hand real media URLs to Kodi as plain files. ponytail: folder=False plus
-    a non-plugin:// URL means Kodi plays the item itself. setResolvedUrl is NOT
-    used on purpose — it is silently ignored inside a GetDirectory callback,
-    which is exactly what made episodes look like directories (bug3)."""
+    """Hand media URLs to Kodi as playable files."""
     prog = load_progress() if tracking() else {}
     for name, url in eps:
         ent = prog.get(url)
         item = xbmcgui.ListItem(label=progress_label(name, ent) if ent else name,
                                 path=url)
         item.setArt({"thumb": pic})
-        # Seed Kodi's own resume point from our record so 继续 works in the
-        # player; service.py re-writes our file on stop. Kodi 19+ needs the
-        # video info tag (setProperty("ResumeTime") is music-only/legacy).
         if ent and not watched(ent) and ent[0] >= MIN_RESUME:
             item.getVideoInfoTag().setResumePoint(ent[0], ent[1])
         xbmcplugin.addDirectoryItem(HANDLE, url, item, False)
@@ -225,12 +212,8 @@ def play(ids):
     vod = items[0]
     pic = vod.get("vod_pic", "")
     direct = direct_line(vod)
-    xbmc.log("feifan: direct_line=%d share_eps=%d"
-             % (len(direct), len(episodes_of(vod))), xbmc.LOGINFO)
     if direct:
-        # real .m3u8 links — Kodi plays them natively, no scraping needed
         return emit(direct, pic)
-    # fallback: share-page links must be scraped before playback
     eps = episodes_of(vod)
     if not eps:
         return xbmcplugin.endOfDirectory(HANDLE)
@@ -250,20 +233,13 @@ def install_nodes():
     CLibraryDirectory resolves each <path> via CDirectory::GetDirectory(),
     and plugin:// paths work there directly.
 
-    CRITICAL (xbmc/filesystem/LibraryDirectory.cpp GetNode()): Kodi only falls
-    back to special://xbmc/system/library/ when the profile dir does NOT exist.
-    So on first run the system nodes must be copied in first, otherwise creating
-    the dir hides the native 电影/电视剧/文件 entries. Same copy the official
-    Library Node Editor does. ponytail: nodes are flat XML files in one dir,
-    sorted by the `order` attribute — we append after the system ones."""
+    Copy Kodi's default nodes on first use so its native video entries remain
+    available alongside the plugin's nodes."""
     target = xbmcvfs.translatePath("special://profile/library/video")
     if not xbmcvfs.exists(target):
         xbmcvfs.mkdirs(target)
         src = xbmcvfs.translatePath("special://xbmc/system/library/video")
-        try:
-            copy_tree(src, target)
-        except Exception as e:
-            xbmc.log("feifan: copy system nodes failed: %s" % e, xbmc.LOGERROR)
+        copy_tree(src, target)
     for name, tid in LIB_NODES:
         root_el = ET.Element("node", {"type": "folder", "order": "200"})
         ET.SubElement(root_el, "label").text = name
