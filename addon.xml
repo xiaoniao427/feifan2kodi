@@ -6,6 +6,8 @@
   <extension point="xbmc.python.pluginsource" library="default.py">
     <provides>video</provides>
   </extension>
+  <extension point="xbmc.service" library="service.py"/>
+
   <extension point="xbmc.addon.metadata">
     <summary lang="zh">非凡资源影视聚合</summary>
     <description lang="zh">基于非凡资源开放接口的电影、剧集、综艺、动漫分类浏览与搜索。项目地址：https://github.com/xiaoniao427/feifan2kodi</description>

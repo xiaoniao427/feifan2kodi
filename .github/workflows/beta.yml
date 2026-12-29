@@ -21,9 +21,13 @@ jobs:
       - name: Package addon
         run: |
           mkdir -p dist/plugin.video.feifan
-          cp addon.xml default.py dist/plugin.video.feifan/
+          cp -r addon.xml default.py service.py resources dist/plugin.video.feifan/
           cd dist && zip -r ../plugin.video.feifan-beta.zip plugin.video.feifan
           cd .. && unzip -l plugin.video.feifan-beta.zip
+          # fail the build if a shipped file is missing: addon.xml declares
+          # service.py, and default.py calls getSettingBool which needs settings.xml
+          unzip -l plugin.video.feifan-beta.zip | grep -q 'plugin.video.feifan/service.py'
+          unzip -l plugin.video.feifan-beta.zip | grep -q 'plugin.video.feifan/resources/settings.xml'
 
       - name: Upload beta artifact
         uses: actions/upload-artifact@v4

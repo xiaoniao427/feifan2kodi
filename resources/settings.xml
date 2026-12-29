@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- schema mirrors plugin.video.youtube 7.4.4 (settings version="1"); a wrong
+     schema here fails silently, so it was verified against the official addon -->
+<settings version="1">
+  <section id="plugin.video.feifan">
+    <category id="general" label="非凡资源">
+      <group id="1">
+        <setting id="library_nodes" type="boolean" label="加入 Kodi 原版电影/电视剧分区" help="在 Kodi 视频分区挂载本插件的电影、电视剧入口（无需添加视频源）；开启后重启 Kodi 生效">
+          <default>false</default>
+          <control type="toggle"/>
+        </setting>
+        <setting id="track_progress" type="boolean" label="记录观看进度" help="在列表里标注续播位置与已看状态（后台常驻一个极轻量的服务用于记录播放位置）">
+          <default>true</default>
+          <control type="toggle"/>
+        </setting>
+
+      </group>
+    </category>
+  </section>
+</settings>
